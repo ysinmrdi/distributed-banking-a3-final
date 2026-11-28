@@ -1,0 +1,22 @@
+# Only the application packages and requirements are copied by Dockerfile.
+.git
+.gitignore
+.dockerignore
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.vscode
+.idea
+.env
+.env.*
+*.log
+*.zip
+report3.pdf
+README.md
+ops/
+k8s/
+legacy_assignment2_tests/
+docker-compose.yml

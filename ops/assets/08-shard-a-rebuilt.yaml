@@ -1,0 +1,115 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-a-rebuilt-headless
+  namespace: banking
+spec:
+  selector:
+    app: shard-a-postgres
+    role: rebuilt
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shard-a-rebuilt
+  namespace: banking
+spec:
+  serviceName: shard-a-rebuilt-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shard-a-postgres
+      role: rebuilt
+  template:
+    metadata:
+      labels:
+        app: shard-a-postgres
+        role: rebuilt
+    spec:
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+      - name: postgres
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/bash
+        - -ec
+        args:
+        - "set -e\nif [ ! -s \"$PGDATA/PG_VERSION\" ]; then\n  mkdir -p \"$PGDATA\"\
+          \n  until pg_isready -h \"$PRIMARY_HOST\" -U bankuser -d \"$POSTGRES_DB\"\
+          ; do sleep 2; done\n  export PGPASSWORD=\"$REPLICATION_PASSWORD\"\n  pg_basebackup\
+          \ -h \"$PRIMARY_HOST\" -U replicator -D \"$PGDATA\" -R -X stream -c fast\n\
+          \  printf \"\\nprimary_conninfo = 'host=%s port=5432 user=replicator password=%s\
+          \ application_name=%s'\\n\" \"$PRIMARY_HOST\" \"$REPLICATION_PASSWORD\"\
+          \ \"$STANDBY_NAME\" >> \"$PGDATA/postgresql.auto.conf\"\nfi\nexec /usr/local/bin/docker-entrypoint.sh\
+          \ postgres -c max_prepared_transactions=100 -c hot_standby=on\n"
+        env:
+        - name: POSTGRES_DB
+          value: shard_a_db
+        - name: POSTGRES_USER
+          value: bankuser
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: postgres-password
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        - name: REPLICATION_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: replication-password
+        - name: PRIMARY_HOST
+          value: shard-a-standby-headless
+        - name: STANDBY_NAME
+          value: standby_a
+        ports:
+        - containerPort: 5432
+          name: postgres
+        resources:
+          requests:
+            cpu: 70m
+            memory: 96Mi
+          limits:
+            cpu: 500m
+            memory: 420Mi
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi

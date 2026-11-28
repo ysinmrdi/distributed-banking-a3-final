@@ -1,0 +1,111 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-allowed-to-bank-a
+  namespace: banking
+spec:
+  podSelector:
+    matchLabels:
+      app: bank-a
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: gateway
+    - podSelector:
+        matchLabels:
+          app: coordinator
+    ports:
+    - protocol: TCP
+      port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-allowed-to-bank-b
+  namespace: banking
+spec:
+  podSelector:
+    matchLabels:
+      app: bank-b
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: gateway
+    - podSelector:
+        matchLabels:
+          app: coordinator
+    ports:
+    - protocol: TCP
+      port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-allowed-to-coordinator
+  namespace: banking
+spec:
+  podSelector:
+    matchLabels:
+      app: coordinator
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: gateway
+    ports:
+    - protocol: TCP
+      port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-allowed-to-shard-a-postgres
+  namespace: banking
+spec:
+  podSelector:
+    matchLabels:
+      app: shard-a-postgres
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: bank-a
+    - podSelector:
+        matchLabels:
+          app: shard-a-postgres
+    ports:
+    - protocol: TCP
+      port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-allowed-to-shard-b-postgres
+  namespace: banking
+spec:
+  podSelector:
+    matchLabels:
+      app: shard-b-postgres
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: bank-b
+    - podSelector:
+        matchLabels:
+          app: shard-b-postgres
+    ports:
+    - protocol: TCP
+      port: 5432

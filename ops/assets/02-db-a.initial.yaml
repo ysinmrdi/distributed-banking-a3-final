@@ -1,0 +1,284 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shard-a-init
+  namespace: banking
+data:
+  init.sql: "CREATE ROLE replicator WITH LOGIN REPLICATION PASSWORD 'replpass_dev';\n\
+    \nCREATE TABLE IF NOT EXISTS accounts (\n    account_id VARCHAR(5) PRIMARY KEY,\n\
+    \    balance NUMERIC(18, 2) NOT NULL CHECK (balance >= 0),\n\n    CONSTRAINT shard_a_account_range\n\
+    \        CHECK (account_id >= 'A0001' AND account_id <= 'A1000')\n);\n\nINSERT\
+    \ INTO accounts (account_id, balance)\nSELECT\n    'A' || LPAD(account_number::TEXT,\
+    \ 4, '0'),\n    1000.00\nFROM generate_series(1, 1000) AS account_number\nON CONFLICT\
+    \ (account_id) DO NOTHING;\n\n\nCREATE TABLE IF NOT EXISTS participant_transactions\
+    \ (\n    transaction_id VARCHAR(64) PRIMARY KEY,\n    gid VARCHAR(100) NOT NULL\
+    \ UNIQUE,\n    operation VARCHAR(6) NOT NULL,\n    account_id VARCHAR(5) NOT NULL,\n\
+    \    amount NUMERIC(18,2) NOT NULL,\n    status VARCHAR(20) NOT NULL,\n    updated_at\
+    \ TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nCREATE TABLE IF NOT EXISTS request_results\
+    \ (\n    request_id VARCHAR(128) PRIMARY KEY,\n    fingerprint TEXT NOT NULL,\n\
+    \    response JSONB\n);\n"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shard-a-boot
+  namespace: banking
+data:
+  replication.sh: 'set -e
+
+    printf ''%s\n'' ''host replication replicator 0.0.0.0/0 scram-sha-256'' >> "$PGDATA/pg_hba.conf"
+
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -c
+    "ALTER SYSTEM SET synchronous_standby_names = ''FIRST 1 (standby_a)''"
+
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -c
+    "ALTER SYSTEM SET synchronous_commit = ''remote_apply''"
+
+    '
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-a-primary-headless
+  namespace: banking
+spec:
+  selector:
+    app: shard-a-postgres
+    role: primary
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-a-standby-headless
+  namespace: banking
+spec:
+  selector:
+    app: shard-a-postgres
+    role: standby
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-a-db
+  namespace: banking
+spec:
+  selector:
+    app: shard-a-postgres
+    role: primary
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shard-a-primary
+  namespace: banking
+spec:
+  serviceName: shard-a-primary-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shard-a-postgres
+      role: primary
+  template:
+    metadata:
+      labels:
+        app: shard-a-postgres
+        role: primary
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+      - name: postgres
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: POSTGRES_DB
+          value: shard_a_db
+        - name: POSTGRES_USER
+          value: bankuser
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: postgres-password
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        ports:
+        - containerPort: 5432
+          name: postgres
+        args:
+        - postgres
+        - -c
+        - max_prepared_transactions=100
+        - -c
+        - max_wal_senders=10
+        - -c
+        - wal_level=replica
+        - -c
+        - wal_keep_size=256MB
+        resources:
+          requests:
+            cpu: 80m
+            memory: 96Mi
+          limits:
+            cpu: 500m
+            memory: 420Mi
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        - name: sql
+          mountPath: /docker-entrypoint-initdb.d/01-init.sql
+          subPath: init.sql
+          readOnly: true
+        - name: boot
+          mountPath: /docker-entrypoint-initdb.d/02-replication.sh
+          subPath: replication.sh
+          readOnly: true
+      volumes:
+      - name: sql
+        configMap:
+          name: shard-a-init
+      - name: boot
+        configMap:
+          name: shard-a-boot
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shard-a-standby
+  namespace: banking
+spec:
+  serviceName: shard-a-standby-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shard-a-postgres
+      role: standby
+  template:
+    metadata:
+      labels:
+        app: shard-a-postgres
+        role: standby
+    spec:
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+      - name: postgres
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/bash
+        - -ec
+        args:
+        - "set -e\nif [ ! -s \"$PGDATA/PG_VERSION\" ]; then\n  mkdir -p \"$PGDATA\"\
+          \n  until pg_isready -h \"$PRIMARY_HOST\" -U bankuser -d \"$POSTGRES_DB\"\
+          ; do sleep 2; done\n  export PGPASSWORD=\"$REPLICATION_PASSWORD\"\n  pg_basebackup\
+          \ -h \"$PRIMARY_HOST\" -U replicator -D \"$PGDATA\" -R -X stream -c fast\n\
+          \  printf \"\\nprimary_conninfo = 'host=%s port=5432 user=replicator password=%s\
+          \ application_name=%s'\\n\" \"$PRIMARY_HOST\" \"$REPLICATION_PASSWORD\"\
+          \ \"$STANDBY_NAME\" >> \"$PGDATA/postgresql.auto.conf\"\nfi\nexec /usr/local/bin/docker-entrypoint.sh\
+          \ postgres -c max_prepared_transactions=100 -c hot_standby=on\n"
+        env:
+        - name: POSTGRES_DB
+          value: shard_a_db
+        - name: POSTGRES_USER
+          value: bankuser
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: postgres-password
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        - name: REPLICATION_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: replication-password
+        - name: PRIMARY_HOST
+          value: shard-a-primary-headless
+        - name: STANDBY_NAME
+          value: standby_a
+        ports:
+        - containerPort: 5432
+          name: postgres
+        resources:
+          requests:
+            cpu: 70m
+            memory: 96Mi
+          limits:
+            cpu: 500m
+            memory: 420Mi
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -ec
+            - pg_isready -h 127.0.0.1 -p 5432 -U bankuser -d shard_a_db
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 8
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi

@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bank-secrets
+  namespace: banking
+type: Opaque
+stringData:
+  postgres-password: bankpass_dev
+  replication-password: replpass_dev
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-config
+  namespace: banking
+data:
+  COORDINATOR_URL: http://coordinator:8000

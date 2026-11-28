@@ -1,0 +1,210 @@
+services:
+
+  shard-a-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: shard_a_db
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: bankpass_dev
+    command:
+      - postgres
+      - -c
+      - max_prepared_transactions=100
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - shard_a_data:/var/lib/postgresql/data
+      - ./banking/init_shard_a.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankuser -d shard_a_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  shard-b-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: shard_b_db
+      POSTGRES_USER: bankuser
+      POSTGRES_PASSWORD: bankpass_dev
+    command:
+      - postgres
+      - -c
+      - max_prepared_transactions=100
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - shard_b_data:/var/lib/postgresql/data
+      - ./banking/init_shard_b.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankuser -d shard_b_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  bank-a1:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    environment:
+      SHARD_ID: "A"
+      REPLICA_ID: "A1"
+      DATABASE_URL: postgresql://bankuser:bankpass_dev@shard-a-db:5432/shard_a_db
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      shard-a-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      default:
+        aliases:
+          - bank-a-headless
+
+  bank-a2:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    environment:
+      SHARD_ID: "A"
+      REPLICA_ID: "A2"
+      DATABASE_URL: postgresql://bankuser:bankpass_dev@shard-a-db:5432/shard_a_db
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      shard-a-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      default:
+        aliases:
+          - bank-a-headless
+
+  bank-b1:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    environment:
+      SHARD_ID: "B"
+      REPLICA_ID: "B1"
+      DATABASE_URL: postgresql://bankuser:bankpass_dev@shard-b-db:5432/shard_b_db
+    ports:
+      - "127.0.0.1:8003:8000"
+    depends_on:
+      shard-b-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      default:
+        aliases:
+          - bank-b-headless
+
+  bank-b2:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    environment:
+      SHARD_ID: "B"
+      REPLICA_ID: "B2"
+      DATABASE_URL: postgresql://bankuser:bankpass_dev@shard-b-db:5432/shard_b_db
+    ports:
+      - "127.0.0.1:8004:8000"
+    depends_on:
+      shard-b-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      default:
+        aliases:
+          - bank-b-headless
+
+  coordinator:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    command:
+      - uvicorn
+      - coordinator.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      COORDINATOR_DB_PATH: /data/coordinator.db
+    volumes:
+      - coordinator_data:/data
+    ports:
+      - "127.0.0.1:8005:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    image: yasinmoradi/distributed-banking-a3:1.0.0
+    environment:
+      COORDINATOR_URL: http://coordinator:8000
+    command:
+      - uvicorn
+      - gateway.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:18085:8000"
+    depends_on:
+      coordinator:
+        condition: service_healthy
+      bank-a1:
+        condition: service_healthy
+      bank-a2:
+        condition: service_healthy
+      bank-b1:
+        condition: service_healthy
+      bank-b2:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  shard_a_data:
+  shard_b_data:
+  coordinator_data:
+
+networks:
+  default: {}

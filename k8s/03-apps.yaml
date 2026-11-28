@@ -1,0 +1,379 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-b-headless
+  namespace: banking
+spec:
+  clusterIP: None
+  selector:
+    app: bank-b
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-a-headless
+  namespace: banking
+spec:
+  clusterIP: None
+  selector:
+    app: bank-a
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bank-a-connection
+  namespace: banking
+type: Opaque
+stringData:
+  url: postgresql://bankuser:bankpass_dev@shard-a-db:5432/shard_a_db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-a
+  namespace: banking
+spec:
+  selector:
+    app: bank-a
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-a
+  namespace: banking
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: &id001
+      app: bank-a
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: yasinmoradi/distributed-banking-a3:1.0.0
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 10"]
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 30m
+            memory: 80Mi
+          limits:
+            cpu: 400m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        env:
+        - name: SHARD_ID
+          value: A
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: bank-a-connection
+              key: url
+      terminationGracePeriodSeconds: 45
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bank-b-connection
+  namespace: banking
+type: Opaque
+stringData:
+  url: postgresql://bankuser:bankpass_dev@shard-b-db:5432/shard_b_db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-b
+  namespace: banking
+spec:
+  selector:
+    app: bank-b
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-b
+  namespace: banking
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: &id001
+      app: bank-b
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: yasinmoradi/distributed-banking-a3:1.0.0
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 10"]
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 30m
+            memory: 80Mi
+          limits:
+            cpu: 400m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        env:
+        - name: SHARD_ID
+          value: B
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: bank-b-connection
+              key: url
+      terminationGracePeriodSeconds: 45
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coordinator-headless
+  namespace: banking
+spec:
+  selector:
+    app: coordinator
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  clusterIP: None
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: coordinator
+  namespace: banking
+spec:
+  serviceName: coordinator-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coordinator
+  template:
+    metadata:
+      labels:
+        app: coordinator
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+      - name: app
+        image: yasinmoradi/distributed-banking-a3:1.0.0
+        imagePullPolicy: IfNotPresent
+        command:
+        - uvicorn
+        - coordinator.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        env:
+        - name: COORDINATOR_DB_PATH
+          value: /data/coordinator.db
+        resources:
+          requests:
+            cpu: 30m
+            memory: 90Mi
+          limits:
+            cpu: 400m
+            memory: 280Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        ports:
+        - containerPort: 8000
+        volumeMounts:
+        - name: data
+          mountPath: /data
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coordinator
+  namespace: banking
+spec:
+  selector:
+    app: coordinator
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: banking
+spec:
+  selector:
+    app: gateway
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+    nodePort: 30085
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: banking
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: &id001
+      app: gateway
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: yasinmoradi/distributed-banking-a3:1.0.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 30m
+            memory: 80Mi
+          limits:
+            cpu: 400m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        command:
+        - uvicorn
+        - gateway.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        env:
+        - name: COORDINATOR_URL
+          valueFrom:
+            configMapKeyRef:
+              name: banking-config
+              key: COORDINATOR_URL
+      terminationGracePeriodSeconds: 45

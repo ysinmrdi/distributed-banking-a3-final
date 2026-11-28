@@ -1,0 +1,19 @@
+{
+  "load_balancing": "kubernetes_service",
+  "shards": {
+    "A": {
+      "start_account": "A0001",
+      "end_account": "A1000",
+      "replicas": [
+        "http://bank-a-headless:8000"
+      ]
+    },
+    "B": {
+      "start_account": "A1001",
+      "end_account": "A2000",
+      "replicas": [
+        "http://bank-b-headless:8000"
+      ]
+    }
+  }
+}

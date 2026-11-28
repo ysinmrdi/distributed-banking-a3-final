@@ -1,0 +1,808 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سامانه بانکداری توزیع‌شده</title>
+
+<style>
+:root {
+    --primary: #2457d6;
+    --primary-dark: #1742ad;
+    --background: #f3f6fc;
+    --surface: #ffffff;
+    --text: #17243b;
+    --muted: #78869d;
+    --border: #e5eaf2;
+    --success: #16865c;
+    --danger: #d34b55;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Tahoma, Arial, sans-serif;
+    background: var(--background);
+    color: var(--text);
+}
+
+header {
+    background: linear-gradient(120deg, #173b88, #2865df);
+    color: white;
+    padding: 25px 6%;
+}
+
+.header-content {
+    max-width: 1200px;
+    margin: auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+}
+
+header h1 {
+    margin: 0 0 9px;
+    font-size: 23px;
+}
+
+header p {
+    margin: 0;
+    color: #dbe7ff;
+    font-size: 13px;
+}
+
+.gateway-label {
+    display: none;
+}
+
+.container {
+    max-width: 1200px;
+    margin: 30px auto;
+    padding: 0 20px;
+}
+
+.section-title {
+    font-size: 17px;
+    margin: 25px 0 15px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: 0 3px 12px #1c31500a;
+}
+
+.card h3 {
+    margin: 0 0 18px;
+    font-size: 16px;
+}
+
+.account-card {
+    border-top: 4px solid var(--primary);
+}
+
+.account-number {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.balance {
+    font-size: 28px;
+    font-weight: bold;
+    margin: 15px 0;
+    direction: ltr;
+    text-align: right;
+}
+
+.meta {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 8px 0 14px;
+    font-family: inherit;
+    font-size: 14px;
+    background: white;
+    color: var(--text);
+}
+
+input:focus {
+    outline: 2px solid #2457d630;
+    border-color: var(--primary);
+}
+
+label {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+button {
+    border: none;
+    background: var(--primary);
+    color: white;
+    padding: 12px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    transition: .2s;
+}
+
+button:hover {
+    background: var(--primary-dark);
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+button.secondary {
+    background: #eaf0ff;
+    color: var(--primary);
+}
+
+button.secondary:hover {
+    background: #dce6ff;
+}
+
+button.full {
+    width: 100%;
+}
+
+.form-card {
+    min-width: 0;
+}
+
+.form-card.deposit {
+    border-top: 4px solid var(--success);
+}
+
+.form-card.withdraw {
+    border-top: 4px solid #e19a32;
+}
+
+.form-card.transfer {
+    border-top: 4px solid var(--primary);
+}
+
+.lookup {
+    display: flex;
+    gap: 10px;
+}
+
+.lookup input {
+    margin: 0;
+}
+
+.lookup button {
+    white-space: nowrap;
+}
+
+.result {
+    display: none;
+    padding: 15px;
+    margin-top: 18px;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 2;
+    overflow-wrap: anywhere;
+}
+
+.result.success {
+    display: block;
+    background: #e8f7ef;
+    color: #126b49;
+}
+
+.result.error {
+    display: block;
+    background: #fff0f0;
+    color: #b52f3c;
+}
+
+.system-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    margin-bottom: 10px;
+    gap: 10px;
+}
+
+.replica-list {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.replica {
+    background: #f7f9fd;
+    border: 1px solid var(--border);
+    padding: 12px;
+    border-radius: 9px;
+    font-size: 12px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #aaa;
+    margin-left: 6px;
+}
+
+.dot.online {
+    background: #19a66e;
+}
+
+.dot.offline {
+    background: #dc4d55;
+}
+
+footer {
+    text-align: center;
+    color: var(--muted);
+    padding: 30px 10px;
+    font-size: 12px;
+}
+
+@media(max-width: 700px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+
+    .header-content {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .replica-list {
+        grid-template-columns: 1fr;
+    }
+
+    .balance {
+        font-size: 24px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="header-content">
+        <div>
+            <h1>سامانه بانکداری توزیع‌شده</h1>
+            <p>Distributed Banking Platform</p>
+        </div>
+        <div class="gateway-label">
+            <span class="dot" id="gatewayDot"></span>
+            Gateway:
+            <span id="gatewayStatus">در حال بررسی</span>
+        </div>
+    </div>
+</header>
+
+<main class="container">
+
+    <h2 class="section-title">حساب‌های بانکی</h2>
+
+    <div class="grid">
+
+        <div class="card account-card">
+            <div class="account-number">حساب شماره A0500</div>
+            <div class="balance" id="balanceA">---</div>
+            <div class="meta">Shard A | موجودی حساب</div>
+            <button class="secondary" onclick="refreshBalance('A0500')">
+                بروزرسانی موجودی
+            </button>
+        </div>
+
+        <div class="card account-card">
+            <div class="account-number">حساب شماره A1500</div>
+            <div class="balance" id="balanceB">---</div>
+            <div class="meta">Shard B | موجودی حساب</div>
+            <button class="secondary" onclick="refreshBalance('A1500')">
+                بروزرسانی موجودی
+            </button>
+        </div>
+
+    </div>
+
+    <h2 class="section-title">مشاهده موجودی حساب</h2>
+
+    <div class="card">
+        <div class="lookup">
+            <input id="lookupAccount"
+                   value="A0500"
+                   placeholder="شماره حساب مانند A0500">
+            <button onclick="lookupBalance()">استعلام موجودی</button>
+        </div>
+        <div id="lookupResult" class="result"></div>
+    </div>
+
+    <h2 class="section-title">عملیات بانکی</h2>
+
+    <div class="grid">
+
+        <div class="card form-card deposit">
+            <h3>واریز وجه</h3>
+
+            <label for="depositAccount">شماره حساب</label>
+            <input id="depositAccount" value="A0500">
+
+            <label for="depositAmount">مبلغ واریز</label>
+            <input id="depositAmount" type="number"
+                   min="0.01" step="0.01"
+                   placeholder="مثلاً 100">
+
+            <button class="full"
+                    onclick="moneyOperation('deposit')">
+                انجام واریز
+            </button>
+        </div>
+
+        <div class="card form-card withdraw">
+            <h3>برداشت وجه</h3>
+
+            <label for="withdrawAccount">شماره حساب</label>
+            <input id="withdrawAccount" value="A0500">
+
+            <label for="withdrawAmount">مبلغ برداشت</label>
+            <input id="withdrawAmount" type="number"
+                   min="0.01" step="0.01"
+                   placeholder="مثلاً 50">
+
+            <button class="full"
+                    onclick="moneyOperation('withdraw')">
+                انجام برداشت
+            </button>
+        </div>
+
+        <div class="card form-card transfer" style="grid-column:1/-1">
+            <h3>انتقال وجه بین حساب‌ها</h3>
+
+            <div class="grid">
+                <div>
+                    <label for="fromAccount">حساب مبدأ</label>
+                    <input id="fromAccount" value="A0500">
+                </div>
+
+                <div>
+                    <label for="toAccount">حساب مقصد</label>
+                    <input id="toAccount" value="A1500">
+                </div>
+            </div>
+
+            <label for="transferAmount">مبلغ انتقال</label>
+            <input id="transferAmount" type="number"
+                   min="0.01" step="0.01"
+                   placeholder="مثلاً 10">
+
+            <button class="full" onclick="transferMoney()">
+                انتقال وجه
+            </button>
+        </div>
+
+    </div>
+
+    <h2 class="section-title">وضعیت زیرساخت توزیع‌شده</h2>
+
+    <div class="card">
+        <div class="system-card">
+            <strong>Gateway</strong>
+            <span id="gatewayHealth">در حال بررسی</span>
+        </div>
+
+        <div class="system-card">
+            <strong>Shard A</strong>
+            <span id="shardAHealth">در حال بررسی</span>
+        </div>
+
+        <div class="system-card">
+            <strong>Shard B</strong>
+            <span id="shardBHealth">در حال بررسی</span>
+        </div>
+
+        <h3 style="margin-top:22px">وضعیت Replicaها</h3>
+
+        <div class="replica-list" id="replicaList">
+            در حال دریافت اطلاعات...
+        </div>
+
+        <button class="secondary full"
+                style="margin-top:18px"
+                onclick="refreshStatus()">
+            بروزرسانی وضعیت سیستم
+        </button>
+    </div>
+
+    <h2 class="section-title">نتیجه آخرین عملیات</h2>
+
+    <div class="card">
+        <div id="operationResult" class="result">
+        </div>
+        <p id="operationPlaceholder"
+           class="meta">هنوز عملیاتی انجام نشده است.</p>
+    </div>
+
+</main>
+
+<footer>
+    Distributed Banking Platform | Academic Project
+</footer>
+
+<script>
+
+async function apiRequest(url, options = {}) {
+
+    const response = await fetch(url, options);
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            data.detail || data.message || `HTTP ${response.status}`
+        );
+    }
+
+    return data;
+}
+
+
+function showMessage(elementId, message, success = true) {
+
+    const element = document.getElementById(elementId);
+
+    element.className = "result " + (success ? "success" : "error");
+
+    element.textContent = message;
+}
+
+
+function formatMoney(value) {
+
+    return Number(value).toLocaleString("fa-IR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
+
+async function refreshBalance(accountId) {
+
+    try {
+
+        const data = await apiRequest(
+            `/balance/${encodeURIComponent(accountId)}`
+        );
+
+        const target = accountId === "A0500"
+            ? "balanceA"
+            : accountId === "A1500"
+                ? "balanceB"
+                : null;
+
+        if (target) {
+            document.getElementById(target).textContent =
+                formatMoney(data.balance);
+        }
+
+        return data;
+
+    } catch (error) {
+
+        const target = accountId === "A0500"
+            ? "balanceA"
+            : accountId === "A1500"
+                ? "balanceB"
+                : null;
+
+        if (target) {
+            document.getElementById(target).textContent = "خطا";
+        }
+
+        throw error;
+    }
+}
+
+
+async function lookupBalance() {
+
+    const account = document
+        .getElementById("lookupAccount")
+        .value.trim().toUpperCase();
+
+    try {
+
+        const data = await refreshBalance(account);
+
+        showMessage(
+            "lookupResult",
+            `شماره حساب: ${data.account_id} | موجودی: ${formatMoney(data.balance)} | Shard: ${data.shard} | Replica: ${data.replica}`
+        );
+
+    } catch (error) {
+
+        showMessage("lookupResult", error.message, false);
+    }
+}
+
+
+const pendingRequests = new Map();
+
+function requestIdFor(key) {
+    if (!pendingRequests.has(key)) {
+        pendingRequests.set(key, 'ui_' + crypto.randomUUID().replaceAll('-', ''));
+    }
+    return pendingRequests.get(key);
+}
+
+async function moneyOperation(operation) {
+
+    const account = document
+        .getElementById(operation + "Account")
+        .value.trim().toUpperCase();
+
+    const amount = document
+        .getElementById(operation + "Amount")
+        .value;
+
+    if (!account || !amount || Number(amount) <= 0) {
+        showMessage(
+            "operationResult",
+            "شماره حساب و مبلغ معتبر وارد کنید.",
+            false
+        );
+        document.getElementById("operationPlaceholder").style.display = "none";
+        return;
+    }
+
+    const requestKey = JSON.stringify([operation, account, amount]);
+    const requestId = requestIdFor(requestKey);
+    const button = event.currentTarget;
+    button.disabled = true;
+
+    try {
+
+        const data = await apiRequest("/" + operation, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                account_id: account,
+                amount: amount,
+                request_id: requestId
+            })
+        });
+
+        pendingRequests.delete(requestKey);
+        showMessage(
+            "operationResult",
+            `عملیات با موفقیت انجام شد. مبلغ: ${formatMoney(data.amount)} | موجودی جدید: ${formatMoney(data.balance)} | Replica: ${data.replica}`
+        );
+
+        document.getElementById("operationPlaceholder").style.display = "none";
+
+        await refreshBalance(account);
+        await refreshStatus();
+
+        document.getElementById(operation + "Amount").value = "";
+
+    } catch (error) {
+
+        showMessage("operationResult", error.message, false);
+        document.getElementById("operationPlaceholder").style.display = "none";
+
+    } finally {
+
+        button.disabled = false;
+    }
+}
+
+
+async function transferMoney() {
+
+    const from = document
+        .getElementById("fromAccount")
+        .value.trim().toUpperCase();
+
+    const to = document
+        .getElementById("toAccount")
+        .value.trim().toUpperCase();
+
+    const amount = document
+        .getElementById("transferAmount")
+        .value;
+
+    if (!from || !to || !amount || Number(amount) <= 0) {
+        showMessage(
+            "operationResult",
+            "اطلاعات انتقال را به‌درستی وارد کنید.",
+            false
+        );
+        document.getElementById("operationPlaceholder").style.display = "none";
+        return;
+    }
+
+    const requestKey = JSON.stringify(['transfer', from, to, amount]);
+    const requestId = requestIdFor(requestKey);
+    const button = event.currentTarget;
+    button.disabled = true;
+
+    try {
+
+        const data = await apiRequest("/transfer", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                from_account: from,
+                to_account: to,
+                amount: amount,
+                request_id: requestId
+            })
+        });
+
+        pendingRequests.delete(requestKey);
+        showMessage(
+            "operationResult",
+            `انتقال موفق بود. شناسه تراکنش: ${data.transaction_id} | تصمیم: ${data.decision || "انجام شد"} | وضعیت: ${data.state || data.status}`
+        );
+
+        document.getElementById("operationPlaceholder").style.display = "none";
+
+        await Promise.all([
+            refreshBalance(from),
+            refreshBalance(to),
+            refreshStatus()
+        ]);
+
+        document.getElementById("transferAmount").value = "";
+
+    } catch (error) {
+
+        showMessage("operationResult", error.message, false);
+        document.getElementById("operationPlaceholder").style.display = "none";
+
+    } finally {
+
+        button.disabled = false;
+    }
+}
+
+
+function setHealth(elementId, healthy) {
+
+    const element = document.getElementById(elementId);
+
+    element.innerHTML = "";
+
+    const dot = document.createElement("span");
+    dot.className = "dot " + (healthy ? "online" : "offline");
+
+    element.appendChild(dot);
+
+    element.appendChild(
+        document.createTextNode(
+            healthy ? "سالم" : "قطع ارتباط"
+        )
+    );
+}
+
+
+async function refreshStatus() {
+
+    try {
+
+        const health = await apiRequest("/health");
+
+        setHealth(
+            "gatewayHealth",
+            health.status === "healthy"
+        );
+
+        document.getElementById("gatewayStatus").textContent =
+            health.status === "healthy" ? "فعال" : "غیرفعال";
+
+        setHealth(
+            "gatewayDot",
+            health.status === "healthy"
+        );
+
+        const data = await apiRequest("/status");
+
+        const replicas = document.getElementById("replicaList");
+        replicas.innerHTML = "";
+
+        for (const [shard, nodes] of Object.entries(data.shards)) {
+
+            const healthyCount = nodes.filter(
+                node => node.healthy
+            ).length;
+
+            setHealth(
+                shard === "A" ? "shardAHealth" : "shardBHealth",
+                healthyCount > 0
+            );
+
+            nodes.forEach(node => {
+
+                const name = node.url.split("/").pop();
+                const replica = document.createElement("div");
+                replica.className = "replica";
+
+                const title = document.createElement("strong");
+                title.textContent = `Shard ${shard} | ${name}`;
+
+                const status = document.createElement("span");
+                status.textContent = node.healthy ? "سالم" : "غیرفعال";
+
+                const dot = document.createElement("span");
+                dot.className = "dot " +
+                    (node.healthy ? "online" : "offline");
+
+                status.prepend(dot);
+
+                replica.append(title, status);
+                replicas.appendChild(replica);
+            });
+        }
+
+    } catch (error) {
+
+        document.getElementById("gatewayStatus").textContent = "خطا";
+
+        setHealth("gatewayHealth", false);
+        setHealth("gatewayDot", false);
+
+        document.getElementById("replicaList").textContent =
+            "دریافت وضعیت سیستم ناموفق بود.";
+    }
+}
+
+
+async function initialize() {
+
+    await Promise.allSettled([
+        refreshBalance("A0500"),
+        refreshBalance("A1500"),
+        refreshStatus()
+    ]);
+}
+
+
+initialize();
+
+</script>
+
+</body>
+</html>
